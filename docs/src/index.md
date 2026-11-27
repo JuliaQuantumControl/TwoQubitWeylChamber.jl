@@ -12,7 +12,7 @@ VERSION = Pkg.dependencies()[Base.UUID("cad078a0-0012-46f4-b55e-a945d44e115b")].
 
 github_badge = "[![Github](https://img.shields.io/badge/JuliaQuantumControl-TwoQubitWeylChamber.jl-blue.svg?logo=github)](https://github.com/JuliaQuantumControl/TwoQubitWeylChamber.jl)"
 
-version_badge = "![v$VERSION](https://img.shields.io/badge/version-v$VERSION-green.svg)"
+version_badge = "![v$VERSION](https://img.shields.io/badge/version-v$(replace(string(VERSION), "-" => "--"))-green.svg)"
 
 Markdown.parse("$github_badge $version_badge")
 ```
