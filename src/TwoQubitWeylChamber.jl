@@ -351,8 +351,8 @@ end
 """Identify which region of the Weyl chamber a given gate is located in.
 
 ```julia
-region = weyl_chamber_region(U)
-region = weyl_chamber_region(c₁, c₂, c₃)
+region = weyl_chamber_region(U; tol=1e-12)
+region = weyl_chamber_region(c₁, c₂, c₃; tol=1e-12)
 ```
 
 identifies which region of the Weyl chamber the given two-qubit gate `U`,
@@ -366,14 +366,17 @@ outputs are:
 * `"W1"`: gate is between SWAP and the perfect entanglers.
 
 For invalid Weyl chamber coordinates, an empty string is returned.
+
+All conditions have a tolerance `tol` for numerical errors in the coordinates.
+Points on the surface of the Weyl chamber are inside the Weyl chamber, and
+points on the surface of the polyhedron of perfect entanglers are perfect
+entanglers. The default value accounts for rounding errors. Use a larger value
+for a gate with a lower accuracy, e.g., from a numerical simulation.
 """
-function weyl_chamber_region(c₁, c₂, c₃)
-    in_weyl_chamber = (
-        ((0 ≤ c₁ < 0.5) && (0 ≤ c₂ ≤ c₁) && (0 ≤ c₃ ≤ c₂)) ||
-        ((0.5 ≤ c₁ ≤ 1.0) && (0 ≤ c₂ ≤ (1 - c₁)) && (0 ≤ c₃ ≤ c₂))
-    )
+function weyl_chamber_region(c₁, c₂, c₃; tol = 1e-12)
+    in_weyl_chamber = (-tol ≤ c₃ ≤ c₂ + tol) && (c₂ ≤ min(c₁, 1 - c₁) + tol)
     if in_weyl_chamber
-        if ((c₁ + c₂) ≥ 0.5) && ((c₁ - c₂) ≤ 0.5) && ((c₂ + c₃) ≤ 0.5)
+        if (c₁ + c₂ ≥ 0.5 - tol) && (c₁ - c₂ ≤ 0.5 + tol) && (c₂ + c₃ ≤ 0.5 + tol)
             return "PE"
         elseif (c₁ + c₂) < 0.5
             return "W0"
@@ -389,33 +392,36 @@ function weyl_chamber_region(c₁, c₂, c₃)
     end
 end
 
-weyl_chamber_region(U) = weyl_chamber_region(weyl_chamber_coordinates(U)...)
+function weyl_chamber_region(U; tol = 1e-12)
+    return weyl_chamber_region(weyl_chamber_coordinates(U)...; tol)
+end
 
 
 """Check whether a given gate is in (a specific region of) the Weyl chamber.
 
 ```
-in_weyl_chamber(c₁, c₂, c₃)
+in_weyl_chamber(c₁, c₂, c₃; tol=1e-12)
 ```
 
 checks whether `c₁`, `c₂`, `c₃` are valid Weyl chamber coordinates.
 
 ```
-in_weyl_chamber(U; region="PE")
-in_weyl_chamber(c₁, c₂, c₃; region="PE")
+in_weyl_chamber(U; region="PE", tol=1e-12)
+in_weyl_chamber(c₁, c₂, c₃; region="PE", tol=1e-12)
 ```
 
 checks whether the two-qubit gate `U`, respectively the gate described by the
 Weyl chamber coordinates `c₁`, `c₂`, `c₃` (see
 [`weyl_chamber_coordinates`](@ref)) is a perfect entangler. The `region` can be
-any other of the regions returned by [`weyl_chamber_region`](@ref).
+any other of the regions returned by [`weyl_chamber_region`](@ref), which also
+describes the tolerance `tol`.
 """
-function in_weyl_chamber(c₁, c₂, c₃; region = "W")
+function in_weyl_chamber(c₁, c₂, c₃; region = "W", tol = 1e-12)
     regions = ["W", "PE", "W0", "W0*", "W1"]
     if region ∉ regions
         throw(ArgumentError("Invalid region $(repr(region)), must be one of $regions"))
     end
-    found_region = weyl_chamber_region(c₁, c₂, c₃)
+    found_region = weyl_chamber_region(c₁, c₂, c₃; tol)
     if region == "W"
         return found_region ≠ ""
     else
@@ -424,7 +430,9 @@ function in_weyl_chamber(c₁, c₂, c₃; region = "W")
 end
 
 
-in_weyl_chamber(U; region) = in_weyl_chamber(weyl_chamber_coordinates(U)...; region)
+function in_weyl_chamber(U; region, tol = 1e-12)
+    return in_weyl_chamber(weyl_chamber_coordinates(U)...; region, tol)
+end
 
 
 @doc raw"""Unitarity of a matrix.

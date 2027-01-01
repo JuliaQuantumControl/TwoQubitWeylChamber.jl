@@ -193,10 +193,7 @@ end
     ]
         for _ = 1:50
             U = random_local_gate() * canonical_gate(c...) * random_local_gate()
-            c₁, c₂, c₃ = weyl_chamber_coordinates(U)
-            @test norm((c₁, c₂, c₃) .- expected) < 1e-13
-            @test c₁ ≥ c₂
-            @test c₁ ≤ 0.5 || c₃ > 1e-12
+            @test norm(weyl_chamber_coordinates(U) .- expected) < 1e-13
         end
     end
 
@@ -279,6 +276,80 @@ end
     @test !in_weyl_chamber(0.5, 0.0, 0.1)
 
     @test weyl_chamber_region(0.0, 0.0, -0.1) == ""
+
+end
+
+
+@testset "Weyl Chamber Region on a surface" begin
+
+    # Rounding errors must not put these points outside of the Weyl chamber, or
+    # in the wrong region
+    for ((c₁, c₂, c₃), region) in [
+        # surface of the Weyl chamber
+        (0.0, 0.0, 0.0) => "W0",
+        (0.1, 0.0, 0.0) => "W0",
+        (0.2, 0.1, 0.1) => "W0",
+        (0.2, 0.2, 0.1) => "W0",
+        (0.9, 0.1, 0.05) => "W0*",
+        (0.8, 0.1, 0.1) => "W0*",
+        (0.4, 0.4, 0.2) => "W1",
+        (0.6, 0.4, 0.3) => "W1",
+        (0.5, 0.5, 0.5) => "W1",
+        # surface of the perfect entanglers
+        (0.5, 0.0, 0.0) => "PE",
+        (0.5, 0.5, 0.0) => "PE",
+        (0.25, 0.25, 0.0) => "PE",
+        (0.25, 0.25, 0.25) => "PE",
+        (0.75, 0.25, 0.25) => "PE",
+        (0.3, 0.2, 0.1) => "PE",
+        (0.7, 0.2, 0.1) => "PE",
+        (0.5, 0.3, 0.2) => "PE",
+    ]
+        @test weyl_chamber_region(c₁, c₂, c₃) == region
+        for _ = 1:50
+            U = random_local_gate() * canonical_gate(c₁, c₂, c₃) * random_local_gate()
+            @test weyl_chamber_region(U) == region
+            @test in_weyl_chamber(U; region = "W")
+        end
+    end
+
+    # The tolerance is only for rounding errors
+    δ = 1e-10
+    @test weyl_chamber_region(0.2, 0.1, -δ) == ""
+    @test weyl_chamber_region(0.2, 0.1, 0.1 + δ) == ""
+    @test weyl_chamber_region(0.2, 0.2 + δ, 0.1) == ""
+    @test weyl_chamber_region(0.8, 0.2 + δ, 0.1) == ""
+    @test weyl_chamber_region(-δ, 0.0, 0.0) == ""
+    @test weyl_chamber_region(1 + δ, 0.0, 0.0) == ""
+    @test weyl_chamber_region(0.3 - δ, 0.2, 0.1) == "W0"
+    @test weyl_chamber_region(0.7 + δ, 0.2, 0.1) == "W0*"
+    @test weyl_chamber_region(0.5, 0.3, 0.2 + δ) == "W1"
+    @test weyl_chamber_region(NaN, NaN, NaN) == ""
+
+end
+
+
+@testset "Weyl Chamber Region with a custom tolerance" begin
+
+    # outside of the Weyl chamber by 1e-9
+    c = (0.2, 0.1, 0.1 + 1e-9)
+    @test weyl_chamber_region(c...) == ""
+    @test weyl_chamber_region(c...; tol = 1e-8) == "W0"
+    @test !in_weyl_chamber(c...)
+    @test in_weyl_chamber(c...; tol = 1e-8)
+
+    # exact comparison
+    @test weyl_chamber_region(0.9, 0.1, 0.05; tol = 0) == ""  # 1 - 0.9 < 0.1
+    @test weyl_chamber_region(0.75, 0.25, 0.25; tol = 0) == "PE"
+
+    # slightly less than a perfect entangler
+    for _ = 1:50
+        U = random_local_gate() * canonical_gate(0.5 - 1e-9, 0, 0) * random_local_gate()
+        @test weyl_chamber_region(U) == "W0"
+        @test weyl_chamber_region(U; tol = 1e-8) == "PE"
+        @test !in_weyl_chamber(U; region = "PE")
+        @test in_weyl_chamber(U; region = "PE", tol = 1e-8)
+    end
 
 end
 
