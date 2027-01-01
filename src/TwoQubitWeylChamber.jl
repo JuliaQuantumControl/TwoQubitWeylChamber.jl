@@ -366,14 +366,17 @@ outputs are:
 * `"W1"`: gate is between SWAP and the perfect entanglers.
 
 For invalid Weyl chamber coordinates, an empty string is returned.
+
+All conditions have a tolerance of `1e-12` for rounding errors in the
+coordinates. Points on the surface of the Weyl chamber are inside the Weyl
+chamber, and points on the surface of the polyhedron of perfect entanglers are
+perfect entanglers.
 """
 function weyl_chamber_region(c₁, c₂, c₃)
-    in_weyl_chamber = (
-        ((0 ≤ c₁ < 0.5) && (0 ≤ c₂ ≤ c₁) && (0 ≤ c₃ ≤ c₂)) ||
-        ((0.5 ≤ c₁ ≤ 1.0) && (0 ≤ c₂ ≤ (1 - c₁)) && (0 ≤ c₃ ≤ c₂))
-    )
+    tol = 1e-12
+    in_weyl_chamber = (-tol ≤ c₃ ≤ c₂ + tol) && (c₂ ≤ min(c₁, 1 - c₁) + tol)
     if in_weyl_chamber
-        if ((c₁ + c₂) ≥ 0.5) && ((c₁ - c₂) ≤ 0.5) && ((c₂ + c₃) ≤ 0.5)
+        if (c₁ + c₂ ≥ 0.5 - tol) && (c₁ - c₂ ≤ 0.5 + tol) && (c₂ + c₃ ≤ 0.5 + tol)
             return "PE"
         elseif (c₁ + c₂) < 0.5
             return "W0"
