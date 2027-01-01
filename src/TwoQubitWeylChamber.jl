@@ -87,8 +87,10 @@ function weyl_chamber_coordinates(U)
     # Check whether the argument of the eigenvalues are on correct branch. If
     # not, put them on correct branch: `angle` returns values in (-π,π] whereas
     # we need values on the branch (-π/2,3π/2]. This implies that those
-    # arguments which are between -π and -π/2 need to be shifted by 2π
-    two_S = [(ϕⱼ + 0.5 < -1e-10 ? ϕⱼ + 2 : ϕⱼ) for ϕⱼ ∈ two_S]
+    # arguments which are between -π and -π/2 need to be shifted by 2π. The
+    # tolerance puts all arguments that are at -π/2 up to rounding errors (SWAP)
+    # on the same side of the branch cut. It also guarantees n ≥ 0, below.
+    two_S = [(ϕⱼ + 0.5 < 1e-10 ? ϕⱼ + 2 : ϕⱼ) for ϕⱼ ∈ two_S]
 
     p = sortperm(two_S, rev = true)  # Zygote can't handle a direct `sort`
     S = [two_S[p[1]] / 2, two_S[p[2]] / 2, two_S[p[3]] / 2, two_S[p[4]] / 2]

@@ -61,6 +61,12 @@ const sqrt_SWAP = [
 
 const SWAP = sqrt_SWAP^2
 
+# Tensor product of two random single-qubit gates, with a random global phase
+function random_local_gate()
+    random_unitary(N) = exp(𝕚 * 10 * random_matrix(N; hermitian = true))
+    return random_unitary(2) ⊗ random_unitary(2)
+end
+
 @testset "find-gate" begin
 
     # This was originally going to test a find_gate routine, but that routine
@@ -167,6 +173,15 @@ end
     Uc = canonical_gate(c1, c2, c3)
     @test norm(collect(weyl_chamber_coordinates(Uc)) - [c1, c2, c3]) < 1e-14
 
+end
+
+
+@testset "Weyl Chamber Coordinates of SWAP" begin
+    # All four eigenvalues are at the branch cut
+    for _ = 1:100
+        U = random_local_gate() * SWAP * random_local_gate()
+        @test norm(weyl_chamber_coordinates(U) .- (0.5, 0.5, 0.5)) < 1e-13
+    end
 end
 
 
