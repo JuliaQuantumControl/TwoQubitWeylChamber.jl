@@ -2,6 +2,7 @@ module TwoQubitWeylChamber
 
 export D_PE,
     canonical_gate,
+    cartan_decomposition,
     gate_concurrence,
     in_weyl_chamber,
     local_invariants,
@@ -174,6 +175,176 @@ where ``σ̂_{x,y,z}`` are the Pauli matrices.
 """
 function canonical_gate(c₁, c₂, c₃)
     return exp(𝕚 * π / 2 * (c₁ * SxSx + c₂ * SySy + c₃ * SzSz))
+end
+
+
+@doc raw"""Calculate the Cartan decomposition of a two-qubit gate.
+
+```julia
+k₁, A, k₂ = cartan_decomposition(U)
+```
+
+returns the 4×4 matrices `k₁`, `A`, and `k₂` so that
+
+```math
+Û = e^{i α} k̂_1 Â k̂_2
+```
+
+with a global phase ``α``. The matrices `k₁` and `k₂` are local gates, i.e.,
+tensor products of two single-qubit gates in SU(2), and `A` is the
+[`canonical_gate`](@ref) for the Weyl chamber coordinates of `U`.
+
+# Arguments
+
+* `U`: The two-qubit gate, as a unitary 4×4 matrix. For a logical subspace with
+  population loss, find the closest unitary matrix first. An `ArgumentError` is
+  thrown if `U` deviates from a unitary matrix by more than `1e-8`. For smaller
+  deviations, the result is the decomposition of the closest unitary matrix.
+
+# Global phase
+
+The global phase is not part of the result. It can be calculated from the
+product of the three matrices:
+
+```jldoctest
+julia> using LinearAlgebra
+
+julia> U = [1 0 0 0; 0 1 0 0; 0 0 0 1; 0 0 1 0];  # CNOT
+
+julia> k₁, A, k₂ = cartan_decomposition(U);
+
+julia> phase_factor = tr((k₁ * A * k₂)' * U) / 4;
+
+julia> norm(phase_factor * k₁ * A * k₂ - U) < 1e-13
+true
+```
+
+The phase factor ``e^{i α}`` is one of the four values of
+``(\det Û)^{1/4}``, but not necessarily the principal one.
+
+# Method
+
+In the magic basis, a local gate is a real orthogonal matrix with determinant 1
+[ZhangPRA2003](@cite). The gate has the form ``Û_B = e^{i α} Ô_1 F̂ Ô_2``, with
+the orthogonal matrices ``Ô_1``, ``Ô_2`` corresponding to ``k̂_1``, ``k̂_2``, and
+the diagonal matrix ``F̂`` corresponding to ``Â``. Thus, ``Ô_2`` contains the
+eigenvectors of ``m̂ = Û_B^T Û_B`` [BullockPRA2003](@cite). To obtain real
+eigenvectors even if eigenvalues are degenerate or nearly degenerate (CNOT,
+iSWAP, SWAP, …), the function diagonalizes the real part of ``e^{-i φ} m̂`` for a
+suitable angle ``φ``.
+
+The matrices `k₁` and `k₂` are not unique. The matrix `A` is the canonical gate
+for the same point in the Weyl chamber that [`weyl_chamber_coordinates`](@ref)
+returns, with ``c_1 ≤ 1/2`` for ``c_3 = 0``.
+"""
+function cartan_decomposition(U)
+    size(U) == (4, 4) || throw(ArgumentError("U must be a 4×4 matrix"))
+    V = Matrix{ComplexF64}(U)
+    norm(V' * V - I) < 1e-8 || throw(ArgumentError("U must be unitary"))
+    W = svd(V)
+    V = W.U * W.Vt  # closest unitary matrix
+
+    Q = Q_magic / √2
+    UB = Q' * V * Q  # = O₁ Diagonal(exp(𝕚 θ)) O₂
+    m = transpose(UB) * UB
+    O₂ = _real_eigenbasis(m)
+    θ = angle.(diag(O₂ * m * O₂')) ./ 2
+    O₁ = real.(UB * O₂' * Diagonal(cis.(-θ)))
+    # An orthogonal matrix with determinant -1 is a local gate times SWAP
+    if det(O₁) < 0
+        θ[1] += π
+        O₁[:, 1] .*= -1
+    end
+
+    k₁ = Q * O₁ * Q'
+    k₂ = Q * O₂ * Q'
+    c = ([θ[1] + θ[2], θ[2] + θ[4], θ[1] + θ[4]] .- sum(θ) / 2) ./ π
+    _move_to_weyl_chamber!(k₁, c, k₂)
+    return k₁, canonical_gate(c...), k₂
+end
+
+
+# Find a real orthogonal matrix O with determinant 1 for which O m Oᵀ is
+# diagonal, for a unitary and symmetric matrix m.
+#
+# The eigenvectors of Re[exp(-𝕚φ) m] are also eigenvectors of m, unless two
+# different eigenvalues of exp(-𝕚φ) m have the same real part. Each of the six
+# pairs of eigenvalues excludes one value of φ (modulo π). Thus, for at least
+# one of seven equidistant values, the eigenvalues are as well separated as
+# those of m, up to a factor sin(π/14). This also holds if eigenvalues of m are
+# nearly degenerate, which a general eigensolver for m cannot handle.
+function _real_eigenbasis(m)
+    O = zeros(4, 4)
+    smallest_error = Inf
+    for φ in (0:6) .* (π / 7)
+        V = eigvecs(Symmetric(real.(cis(-φ) * m)))
+        D = V' * m * V
+        error = norm(D - Diagonal(D))
+        if error < smallest_error
+            smallest_error = error
+            O = Matrix(V')
+        end
+    end
+    if det(O) < 0
+        O[1, :] .*= -1
+    end
+    return O
+end
+
+
+# Move the coordinates c into the Weyl chamber (with c₁ ≤ 1/2 for c₃ = 0), and
+# multiply k₁ and k₂ with local gates so that k₁ A(c) k₂ is unchanged up to a
+# global phase.
+function _move_to_weyl_chamber!(k₁, c, k₂; tol = 1e-12)
+
+    σ = ([0 1; 1 0], [0 -𝕚; 𝕚 0], [1 0; 0 -1])
+
+    # add the integer n to c[i]
+    function shift!(i, n)
+        c[i] += n
+        if isodd(n)
+            k₂ .= kron(𝕚 * σ[i], 𝕚 * σ[i]) * k₂
+        end
+    end
+
+    function conjugate!(V)
+        k₁ .= k₁ * V
+        k₂ .= V' * k₂
+    end
+
+    # reverse the signs of c[i] and c[j]
+    function flip!(i, j)
+        conjugate!(kron(𝕚 * σ[6-i-j], I(2)))
+        c[i], c[j] = -c[i], -c[j]
+    end
+
+    function sort_descending!()
+        for (i, j) in ((1, 2), (2, 3), (1, 2))
+            if c[i] < c[j]
+                R = (I + 𝕚 * σ[6-i-j]) / √2
+                conjugate!(kron(R, R))
+                c[i], c[j] = c[j], c[i]
+            end
+        end
+    end
+
+    for i = 1:3
+        shift!(i, -floor(Int, c[i] + tol))
+    end
+    sort_descending!()
+    if c[1] + c[2] > 1 + tol
+        flip!(1, 2)
+        shift!(1, 1)
+        shift!(2, 1)
+        sort_descending!()
+    end
+    if c[3] < tol && c[1] > 0.5 + tol
+        flip!(1, 3)
+        shift!(1, 1)
+        sort_descending!()
+    end
+    return nothing
+
 end
 
 

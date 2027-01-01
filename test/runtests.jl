@@ -10,4 +10,9 @@ using SafeTestsets
         include("test_weyl_chamber.jl")
     end
 
+    print("\n* Cartan Decomposition (test_cartan_decomposition.jl):")
+    @time @safetestset "Cartan Decomposition" begin
+        include("test_cartan_decomposition.jl")
+    end
+
 end
