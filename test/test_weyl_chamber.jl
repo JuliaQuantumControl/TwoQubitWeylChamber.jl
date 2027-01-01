@@ -329,6 +329,31 @@ end
 end
 
 
+@testset "Weyl Chamber Region with a custom tolerance" begin
+
+    # outside of the Weyl chamber by 1e-9
+    c = (0.2, 0.1, 0.1 + 1e-9)
+    @test weyl_chamber_region(c...) == ""
+    @test weyl_chamber_region(c...; tol = 1e-8) == "W0"
+    @test !in_weyl_chamber(c...)
+    @test in_weyl_chamber(c...; tol = 1e-8)
+
+    # exact comparison
+    @test weyl_chamber_region(0.9, 0.1, 0.05; tol = 0) == ""  # 1 - 0.9 < 0.1
+    @test weyl_chamber_region(0.75, 0.25, 0.25; tol = 0) == "PE"
+
+    # slightly less than a perfect entangler
+    for _ = 1:50
+        U = random_local_gate() * canonical_gate(0.5 - 1e-9, 0, 0) * random_local_gate()
+        @test weyl_chamber_region(U) == "W0"
+        @test weyl_chamber_region(U; tol = 1e-8) == "PE"
+        @test !in_weyl_chamber(U; region = "PE")
+        @test in_weyl_chamber(U; region = "PE", tol = 1e-8)
+    end
+
+end
+
+
 @testset "PE chi states" begin
 
     Ψ1 = random_state_vector(4)
