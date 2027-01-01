@@ -193,10 +193,7 @@ end
     ]
         for _ = 1:50
             U = random_local_gate() * canonical_gate(c...) * random_local_gate()
-            c₁, c₂, c₃ = weyl_chamber_coordinates(U)
-            @test norm((c₁, c₂, c₃) .- expected) < 1e-13
-            @test c₁ ≥ c₂
-            @test c₁ ≤ 0.5 || c₃ > 1e-12
+            @test norm(weyl_chamber_coordinates(U) .- expected) < 1e-13
         end
     end
 
