@@ -73,6 +73,10 @@ c₁, c₂, c₃ = weyl_chamber_coordinates(U)
 calculates the Weyl chamber coordinates using the algorithm described in
 [ChildsPRA2003](@citet).
 
+On the base of the Weyl chamber, ``c₃ = 0``, the points ``(c₁, c₂, 0)`` and
+``(1 - c₁, c₂, 0)`` are equivalent. The result is always the point with
+``c₁ ≤ 1/2``.
+
 # Reference
 
 * [ChildsPRA2003](@cite) Childs *et al.*. Phys. Rev. A 68, 052311 (2003)
@@ -106,6 +110,9 @@ function weyl_chamber_coordinates(U)
     if c₃ < 0
         c₁ = 1 - c₁
         c₃ = -c₃
+    end
+    if c₃ < 1e-12 && c₁ > 0.5  # equivalent points on the base
+        c₁ = max(1 - c₁, c₂)  # c₂ ≤ c₁, despite rounding errors
     end
     return c₁, c₂, c₃
 

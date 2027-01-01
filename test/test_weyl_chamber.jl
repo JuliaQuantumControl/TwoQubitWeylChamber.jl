@@ -148,9 +148,8 @@ end
     @test c1 ≈ (1 / 16) atol = 1e-15  #  = γ / 2   for   γ = π/8
     @test c2 ≈ 0 atol = 1e-15
     @test c3 ≈ 0 atol = 1e-15
-    # the Weyl chambers coordinates of the canonical gate are unstable: The
-    # bottom surfaces of the W0 and W0* regions are equivalent, and floating
-    # point errors can push π/8 to the equivalent 1-π/8
+    Uc = canonical_gate(c1, c2, c3)
+    @test norm(collect(weyl_chamber_coordinates(Uc)) - [c1, c2, c3]) < 1e-14
 
     c1, c2, c3 = weyl_chamber_coordinates(sqrt_SWAP)
     @test c1 ≈ (1 / 4) atol = 1e-15
@@ -172,6 +171,40 @@ end
     @test c3 ≈ (1 / 2) atol = 1e-15
     Uc = canonical_gate(c1, c2, c3)
     @test norm(collect(weyl_chamber_coordinates(Uc)) - [c1, c2, c3]) < 1e-14
+
+end
+
+
+@testset "Unique Weyl Chamber Coordinates" begin
+
+    # The result must not depend on the local factors
+    for (c, expected) in [
+        (0.0, 0.0, 0.0) => (0.0, 0.0, 0.0),
+        (1.0, 0.0, 0.0) => (0.0, 0.0, 0.0),
+        (0.3, 0.2, 0.0) => (0.3, 0.2, 0.0),
+        (0.7, 0.2, 0.0) => (0.3, 0.2, 0.0),
+        (0.75, 0.25, 0.0) => (0.25, 0.25, 0.0),
+        (0.5, 0.0, 0.0) => (0.5, 0.0, 0.0),
+        (0.5, 0.5, 0.0) => (0.5, 0.5, 0.0),
+        # only the points with c₃ = 0 have an equivalent mirror image
+        (0.7, 0.2, 0.1) => (0.7, 0.2, 0.1),
+        (0.7, 0.2, 1e-9) => (0.7, 0.2, 1e-9),
+        (0.75, 0.25, 0.25) => (0.75, 0.25, 0.25),
+    ]
+        for _ = 1:50
+            U = random_local_gate() * canonical_gate(c...) * random_local_gate()
+            c₁, c₂, c₃ = weyl_chamber_coordinates(U)
+            @test norm((c₁, c₂, c₃) .- expected) < 1e-13
+            @test c₁ ≥ c₂
+            @test c₁ ≤ 0.5 || c₃ > 1e-12
+        end
+    end
+
+    # CPHASE(γ) and CPHASE(2π-γ) are equivalent
+    for γ in range(0, 2π; length = 20)
+        c = weyl_chamber_coordinates(Diagonal([1, 1, 1, cis(γ)]))
+        @test norm(c .- (min(γ, 2π - γ) / 2π, 0, 0)) < 1e-13
+    end
 
 end
 
